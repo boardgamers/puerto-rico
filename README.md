@@ -1,3 +1,7 @@
+> **This repository has moved!**
+> Active development, issues, and pull requests now live at **https://git.coyo.dev/boardgamers/puerto-rico**.
+> This Codeberg repository is archived and read-only.
+
 # Puerto Rico — 1897 Special Edition
 
 [Play now at boardgamers.space](https://boardgamers.space/boardgame/puerto-rico)
