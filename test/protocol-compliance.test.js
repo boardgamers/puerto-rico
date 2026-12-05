@@ -55,14 +55,14 @@ test("BGS required engine methods and history boundaries conform to the protocol
 });
 
 test("BGS context passed to stripSecret does not become a replay checkpoint", () => {
-  let s = host.init(3, [], {}, "strip-context");
-  s = host.move(s, { type: "role", id: "builder" }, 0);
-  assert.equal(host.canUndo(s, 0), true);
+  const start = host.init(3, [], {}, "strip-context");
+  const s = host.move(start, { type: "role", id: "builder" }, 0);
+  assert.equal(typeof host.canUndoMove, "function");
+  assert.equal(host.canUndoMove(start, s, 0), false);
   const context = { now: Date.now(), gameId: "protocol-check" };
   assert.deepEqual(host.stripSecret(s, 0, context), host.stripSecret(s, 0));
   assert.equal("canUndo" in host.stripSecret(s, 0, context), false);
-  // This role would previously replay its predecessor for canUndo. Stripping
-  // the view must work even when reconstruction is deliberately unavailable.
+  // Stripping the view must work without replaying history.
   assert.doesNotThrow(() =>
     host.stripSecret({ ...s, config: null }, 0, context),
   );

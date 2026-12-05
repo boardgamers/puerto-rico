@@ -18,7 +18,41 @@ export function viewerLifecycle(ctx, ui, chat) {
     position = 1,
     playerIndex,
     pending,
-    timer;
+    timer,
+    hostUndo = { available: false, expiresAt: null };
+  const setHostUndo = (next) => {
+    const available = Boolean(next?.available);
+    const expiresAt =
+      available && Number.isFinite(next?.expiresAt) ? next.expiresAt : null;
+    if (hostUndo.available === available && hostUndo.expiresAt === expiresAt)
+      return;
+    hostUndo = { available, expiresAt };
+    ui.setHostUndo?.({ ...hostUndo });
+  };
+  const win =
+    typeof window !== "undefined" &&
+    typeof window.addEventListener === "function"
+      ? window
+      : null;
+  const onWindowMessage = (event) => {
+    const data = event?.data;
+    if (
+      !data ||
+      typeof data !== "object" ||
+      data.type !== "undo:available" ||
+      typeof data.available !== "boolean"
+    )
+      return;
+    if (
+      event.source &&
+      win &&
+      event.source !== win.parent &&
+      event.source !== win
+    )
+      return;
+    setHostUndo({ available: data.available, expiresAt: data.expiresAt });
+  };
+  win?.addEventListener("message", onWindowMessage);
   const settle = (error) => {
     clearTimeout(timer);
     if (error) pending?.reject(error);
@@ -74,6 +108,12 @@ export function viewerLifecycle(ctx, ui, chat) {
               (t) => t.kind === "assign" && t.p === pending.player,
             )) ||
           (pending.move.type === "orderedPlacement" && !s.placementOrdered));
+      if (
+        hostUndo.available &&
+        typeof hostUndo.expiresAt === "number" &&
+        hostUndo.expiresAt <= Date.now()
+      )
+        setHostUndo({ available: false, expiresAt: null });
       if (!replaying) {
         position = Math.max(1, s.historyLength);
         ui.render(s, !!awaitingMove);
@@ -83,6 +123,21 @@ export function viewerLifecycle(ctx, ui, chat) {
         info();
       }
       if (!awaitingMove) settle();
+    },
+    onUndoAvailable(available) {
+      const nextAvailable = Boolean(available);
+      const keepExpiry =
+        nextAvailable &&
+        hostUndo.available &&
+        typeof hostUndo.expiresAt === "number" &&
+        hostUndo.expiresAt > Date.now();
+      setHostUndo({
+        available: nextAvailable,
+        expiresAt: keepExpiry ? hostUndo.expiresAt : null,
+      });
+    },
+    onUndoState(state) {
+      setHostUndo(state);
     },
     onThumbnail: () => ui.thumbnail(),
     onPlayer: (p) => {
@@ -123,6 +178,7 @@ export function viewerLifecycle(ctx, ui, chat) {
       else if (!replaying) ctx.fetchState();
     },
     destroy() {
+      win?.removeEventListener("message", onWindowMessage);
       settle(Error("Viewer closed"));
       ui.destroy();
     },

@@ -15,11 +15,12 @@ function fixture() {
       "setPlayer",
       "setAvatars",
       "setPreferences",
+      "setHostUndo",
       "destroy",
     ].map((k) => [k, (v) => calls.push([k, v])]),
   );
   const ctx = Object.fromEntries(
-    ["move", "fetchState", "fetchLog", "setReplayInfo"].map((k) => [
+    ["move", "fetchState", "fetchLog", "setReplayInfo", "undo"].map((k) => [
       k,
       (v) => {
         calls.push([k, v]);
@@ -198,4 +199,89 @@ test("lightweight live notifications fetch state without settling pending submis
   await request;
   assert.equal(done, true);
   viewer.destroy();
+});
+
+test("host undo availability merges protocol events with window postMessage expiresAt and cleans up on destroy", () => {
+  const listeners = new Set();
+  const fakeParent = {};
+  const fakeWindow = {
+    parent: fakeParent,
+    addEventListener(type, fn) {
+      if (type === "message") listeners.add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (type === "message") listeners.delete(fn);
+    },
+    dispatchMessage(data, source = fakeParent) {
+      for (const fn of [...listeners]) fn({ data, source });
+    },
+  };
+  const previousWindow = globalThis.window;
+  globalThis.window = fakeWindow;
+  try {
+    const { viewer, calls } = fixture();
+    assert.equal(listeners.size, 1);
+
+    // Protocol-only boolean toggle (no expiresAt)
+    viewer.onUndoAvailable(true);
+    assert.deepEqual(calls.at(-1), [
+      "setHostUndo",
+      { available: true, expiresAt: null },
+    ]);
+
+    // Window postMessage supplies expiresAt
+    const expiresAt = Date.now() + 45_000;
+    fakeWindow.dispatchMessage({
+      type: "undo:available",
+      available: true,
+      expiresAt,
+    });
+    assert.deepEqual(calls.at(-1), [
+      "setHostUndo",
+      { available: true, expiresAt },
+    ]);
+
+    // Subsequent onUndoAvailable(true) preserves active expiresAt regardless of delivery order
+    const countBefore = calls.length;
+    viewer.onUndoAvailable(true);
+    assert.equal(calls.length, countBefore);
+
+    // Foreign window sources and unrelated messages are ignored
+    fakeWindow.dispatchMessage(
+      { type: "undo:available", available: false },
+      {},
+    );
+    fakeWindow.dispatchMessage({ type: "other", available: false });
+    assert.equal(calls.length, countBefore);
+
+    // Disabling clears expiresAt
+    viewer.onUndoAvailable(false);
+    assert.deepEqual(calls.at(-1), [
+      "setHostUndo",
+      { available: false, expiresAt: null },
+    ]);
+
+    // Reverse order: postMessage arrives before onUndoAvailable(true)
+    const expiresAt2 = Date.now() + 55_000;
+    fakeWindow.dispatchMessage({
+      type: "undo:available",
+      available: true,
+      expiresAt: expiresAt2,
+    });
+    viewer.onUndoAvailable(true);
+    assert.deepEqual(calls.at(-1), [
+      "setHostUndo",
+      { available: true, expiresAt: expiresAt2 },
+    ]);
+
+    // destroy() removes the window message listener
+    viewer.destroy();
+    assert.equal(listeners.size, 0);
+    const afterDestroy = calls.length;
+    fakeWindow.dispatchMessage({ type: "undo:available", available: false });
+    assert.equal(calls.length, afterDestroy);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
 });

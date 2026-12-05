@@ -64,6 +64,7 @@ export function mountGame(
   target,
   {
     onMove,
+    onHostUndo,
     chat,
     onOpenPlayer,
     onOpenChat,
@@ -99,7 +100,10 @@ export function mountGame(
     scorePlayer = null,
     actionContext = "",
     roleConfirmation = null,
-    scrollLog = 0;
+    scrollLog = 0,
+    hostUndo = { available: false, expiresAt: null },
+    hostUndoPending = false,
+    hostUndoTimer = 0;
   const desktopLayout = window.matchMedia("(min-width: 761px)");
   const expandedSections = new Map();
   const productionPreference = "puerto-rico:production-expanded:desktop";
@@ -227,6 +231,55 @@ export function mountGame(
     const label = count ? `${t("chat")} (${count})` : t("chat");
     button.setAttribute("aria-label", label);
     button.title = label;
+  }
+  const hostUndoExpired = () =>
+    typeof hostUndo.expiresAt === "number" && hostUndo.expiresAt <= Date.now();
+  const hostUndoVisible = () =>
+    Boolean(
+      hostUndo.available &&
+        !hostUndoExpired() &&
+        enabled &&
+        !roleConfirmation &&
+        !state?.finished,
+    );
+  const formatUndoCountdown = (expiresAt) =>
+    `${Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000))}s`;
+  function stopHostUndoTimer() {
+    if (hostUndoTimer) {
+      clearInterval(hostUndoTimer);
+      hostUndoTimer = 0;
+    }
+  }
+  function updateHostUndoCountdown() {
+    const button = content.querySelector("[data-host-undo]");
+    if (!button || typeof hostUndo.expiresAt !== "number") {
+      if (!hostUndoVisible() || typeof hostUndo.expiresAt !== "number")
+        stopHostUndoTimer();
+      return;
+    }
+    if (hostUndo.expiresAt <= Date.now()) {
+      stopHostUndoTimer();
+      hostUndo = { available: false, expiresAt: null };
+      hostUndoPending = false;
+      button.remove();
+      const dock = content.querySelector(".action-dock");
+      if (dock) {
+        const count = dock.querySelectorAll(".dock-controls button").length;
+        dock.classList.toggle("action-dock-compact", count <= 1);
+      }
+      return;
+    }
+    const label = formatUndoCountdown(hostUndo.expiresAt);
+    const badge = button.querySelector(".undo-countdown");
+    if (badge && badge.textContent !== label) badge.textContent = label;
+  }
+  function syncHostUndoTimer() {
+    if (hostUndoVisible() && typeof hostUndo.expiresAt === "number") {
+      if (!hostUndoTimer)
+        hostUndoTimer = setInterval(updateHostUndoCountdown, 500);
+    } else {
+      stopHostUndoTimer();
+    }
   }
   const unsubscribeChatBadge = chat?.subscribe(updateChatBadge);
   configureChat();
@@ -988,6 +1041,9 @@ export function mountGame(
             "quiet dock-order",
           )
         : "";
+    const hostUndoControl = hostUndoVisible()
+      ? `<button type="button" class="move quiet dock-host-undo" data-host-undo ${pending || hostUndoPending ? "disabled" : ""}>${icon("undo", 20)}<span>${esc(t("undo"))}</span>${typeof hostUndo.expiresAt === "number" ? `<span class="undo-countdown" aria-hidden="true">${esc(formatUndoCountdown(hostUndo.expiresAt))}</span>` : ""}</button>`
+      : "";
     const edit =
       enabled && state.canEditPlacement
         ? moveButton(
@@ -1007,7 +1063,14 @@ export function mountGame(
           )
         : "";
     const controls =
-      special + edit + editProduction + choices + confirm + passControl + order;
+      special +
+      hostUndoControl +
+      edit +
+      editProduction +
+      choices +
+      confirm +
+      passControl +
+      order;
     const compact = (controls.match(/<button\b/g)?.length ?? 0) <= 1;
     return `<div class="action-dock${compact ? " action-dock-compact" : ""}"><div class="dock-prompt" aria-live="polite">${icon(task?.kind === "role" ? "governor" : (state.role ?? "building"), 26)}<strong>${title()}</strong></div><div class="dock-controls">${controls}</div></div>`;
   }
@@ -1058,6 +1121,7 @@ export function mountGame(
           }
         : s;
       pending = awaitingMove;
+      hostUndoPending = false;
     }
     if (!state) return;
     if (s) chatView?.refresh();
@@ -1095,6 +1159,8 @@ export function mountGame(
         button.disabled = true;
     updateSummaryVisibility();
     updateChatBadge();
+    updateHostUndoCountdown();
+    syncHostUndoTimer();
     const dock = content.querySelector(".action-dock");
     if (dock !== observedDock) {
       dockObserver.disconnect();
@@ -1160,7 +1226,7 @@ export function mountGame(
     }${id === "recruiter" ? `<p>${t("ruleWorkerPool")}</p>` : ""}${id === "trader" ? `<div class="trade-prices"><small>${t("baseSalePrices")}</small><div>${GOODS.map((good, price) => `<span title="${esc(t(good))}">${icon(good, 22)}${icon("arrow", 14)}${metric("coin", price)}</span>`).join("")}</div></div>` : ""}</div>${privilege ? `<div class="role-privilege"><small>${t(solo ? "roleNote" : "privilege")}</small><p>${t.rolePrivilegeHtml(id)}</p></div>` : ""}</article>`;
   }
   function confirmRole(m) {
-    // Normal roles already have an action to confirm (and can be undone).
+    // Normal roles already have an action to confirm.
     // Adventurer pays immediately; keep its confirmation and existing warnings.
     if (!m.id.startsWith("adventurer") && !state.roleWarnings?.[m.id])
       return false;
@@ -1516,6 +1582,25 @@ export function mountGame(
       scores();
       return;
     }
+    if (el.hasAttribute("data-host-undo")) {
+      if (
+        !enabled ||
+        pending ||
+        hostUndoPending ||
+        !hostUndo.available ||
+        roleConfirmation ||
+        state.finished
+      )
+        return;
+      if (hostUndoExpired()) {
+        updateHostUndoCountdown();
+        return;
+      }
+      hostUndoPending = true;
+      el.disabled = true;
+      onHostUndo?.();
+      return;
+    }
     if (
       !allowed() &&
       !el.hasAttribute("data-bohio") &&
@@ -1754,6 +1839,16 @@ export function mountGame(
       enabled = value;
       render();
     },
+    setHostUndo(value) {
+      const available = Boolean(value?.available);
+      const expiresAt =
+        available && Number.isFinite(value?.expiresAt) ? value.expiresAt : null;
+      if (hostUndo.available === available && hostUndo.expiresAt === expiresAt)
+        return;
+      hostUndo = { available, expiresAt };
+      hostUndoPending = false;
+      render();
+    },
     setPreferences(p) {
       const previousLocale = preferences.locale ?? preferences.language ?? "en";
       preferences = mergePreferences(preferences, p);
@@ -1778,6 +1873,7 @@ export function mountGame(
       chatView?.refresh();
     },
     destroy() {
+      stopHostUndoTimer();
       document.removeEventListener("scroll", scheduleSummaryVisibility, true);
       window.removeEventListener("resize", scheduleSummaryVisibility);
       desktopLayout.removeEventListener("change", updateLayout);

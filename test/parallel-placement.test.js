@@ -34,20 +34,12 @@ test("only an unforced later player may request ordered remaining placement", ()
   s = E.move(s, { type: "assign", ...E.autoAssignment(s, 1) }, 1);
   assert.deepEqual(E.currentPlayers(s), [2]);
 });
-test("Smuggler selection can be undone before handing control away, without growing history", () => {
+test("legacy in-band undo moves are rejected and same-player Smuggler selection is not a handoff", () => {
   const start = E.init(3, ["smuggler"], {}, "undo-smuggler");
-  let s = E.move(start, { type: "role", id: "smuggler" }, 0);
-  assert.equal(E.canUndo(s, 0), true);
-  assert.equal(E.canUndo(s, 1), false);
-  for (let i = 0; i < 10; i++) {
-    const active = E.currentPlayers(s);
-    s = E.move(s, { type: "undo" }, 0);
-    assert.deepEqual(E.currentPlayers(s), active);
-    assert.equal(s.history.length, 0);
-    assert.deepEqual(s, start);
-    s = E.move(s, { type: "role", id: "smuggler" }, 0);
-    assert.equal(s.history.length, 1);
-  }
+  const s = E.move(start, { type: "role", id: "smuggler" }, 0);
+  assert.equal(E.canUndoMove(start, s, 0), false);
+  assert.equal(E.canMoveOutOfTurn(s, { type: "undo" }, 0), false);
+  assert.throws(() => E.move(s, { type: "undo" }, 0));
 });
 
 test("production and storage automation are opt-in and storage never chooses which goods to discard", () => {
@@ -84,32 +76,13 @@ test("production and storage automation are opt-in and storage never chooses whi
   assert.equal(E.resolveForcedActions(s).tasks[0].kind, "store");
 });
 
-test("Builder selection can be undone before purchase", () => {
-  const s = E.init(3, [], {}, "undo-builder");
-  const chosen = E.move(s, { type: "role", id: "builder" }, 0);
-  assert.equal(E.canUndo(chosen, 0), true);
-  assert.deepEqual(E.move(chosen, { type: "undo" }, 0), s);
-});
-
-test("BGS role undo preserves the active seats and grants no clock increment", async () => {
+test("BGS exposes handoff undo only when control leaves the acting player", async () => {
   const host = await import("../bgs/engine.js");
   const start = host.init(3, [], {}, "undo-all-roles");
   for (const role of host.legal(start, 0).filter((m) => m.type === "role")) {
     const chosen = host.move(start, role, 0);
-    if (
-      JSON.stringify(host.currentPlayers(start)) !==
-      JSON.stringify(host.currentPlayers(chosen))
-    ) {
-      assert.equal(host.canUndo(chosen, 0), false, role.id);
-      continue;
-    }
-    assert.equal(host.canUndo(chosen, 0), true, role.id);
-    const undone = host.move(chosen, { type: "undo" }, 0);
-    assert.equal(host.isLiveUpdate(undone), true);
-    assert.equal(host.stripSecret(undone, 0).liveUndo, undefined);
-    const { liveUndo, ...position } = undone;
-    assert.deepEqual(position, start, role.id);
-    assert.equal(host.isLiveUpdate(host.move(undone, role, 0)), false);
+    assert.throws(() => host.move(chosen, { type: "undo" }, 0));
+    assert.equal(host.canUndoMove(start, chosen, 0), false, role.id);
   }
 });
 
@@ -122,6 +95,7 @@ test("BGS currentPlayer exposes every simultaneous placement seat", async () => 
 test("a later seat can withdraw its placement without undoing another seat", () => {
   const start = recruit();
   let s = E.move(start, { type: "assign", ...E.autoAssignment(start, 1) }, 1);
+  assert.equal(E.canUndoMove(start, s, 1), false);
   s = E.move(s, { type: "assign", ...E.autoAssignment(s, 2) }, 2);
   assert.equal(E.canEditPlacement(s, 1), true);
   assert.equal(E.canMoveOutOfTurn(s, { type: "editPlacement" }, 1), true);

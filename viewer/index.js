@@ -13,6 +13,7 @@ registerViewer(
       onOpenPlayer: ctx.openPlayer,
       onOpenChat: ctx.openChat,
       onMove: (move) => lifecycle.move(move),
+      onHostUndo: () => ctx.undo(),
     });
     lifecycle = viewerLifecycle(ctx, ui, chat);
     return lifecycle;

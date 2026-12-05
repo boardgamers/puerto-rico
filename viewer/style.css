@@ -2956,3 +2956,36 @@ body:has(.pr-game) {
   outline: 2px solid var(--gold);
   outline-offset: -2px;
 }
+.pr-game .dock-host-undo {
+  border-color: var(--line);
+  color: var(--ink);
+  gap: 6px;
+}
+.pr-game .dock-host-undo > span:not(.undo-countdown) {
+  min-width: 0;
+}
+.pr-game .dock-host-undo .undo-countdown {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 0.85em;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-shade);
+  border: 1px solid var(--line);
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .pr-game
+    .action-dock:not(.action-dock-compact)
+    .dock-controls
+    > button.dock-host-undo {
+    flex: 0 0 auto;
+  }
+  .pr-game .action-dock .dock-host-undo {
+    flex: 0 0 auto;
+    max-width: 100%;
+    min-width: 0;
+  }
+}

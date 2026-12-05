@@ -1472,37 +1472,79 @@ export function canEditProduction(s, p) {
 export function canEditPlacement(s, p) {
   return !!placementUndoState(s, p);
 }
-export function canUndo(s, p) {
-  if (s.tutorial) return false;
-  const last = s.history.at(-1);
-  if (!last || last.p !== p || s.finished || !currentPlayers(s).includes(p))
+export function canUndoMove(before, after, player) {
+  if (
+    !before ||
+    !after ||
+    before.tutorial ||
+    after.tutorial ||
+    before.finished ||
+    after.finished ||
+    !integer(player) ||
+    !before.players?.[player] ||
+    !Array.isArray(before.history) ||
+    !Array.isArray(after.history) ||
+    after.history.length <= before.history.length
+  )
     return false;
-  const before = replay(s, logLength(s) - 1);
-  return (
-    JSON.stringify(currentPlayers(before).slice().sort()) ===
-      JSON.stringify(currentPlayers(s).slice().sort()) &&
-    !s.players.some((a, i) =>
-      (a.achievements ?? []).some(
-        (c) =>
-          c.completed &&
-          !(before.players[i].achievements ?? []).some(
-            (old) => old.id === c.id && old.completed,
-          ),
-      ),
-    ) &&
-    !(s.festivals ?? []).some(
+  const beforePlayers = currentPlayers(before);
+  if (!beforePlayers.includes(player) || beforePlayers.length > 1) return false;
+  const afterPlayers = currentPlayers(after);
+  if (!afterPlayers.length || afterPlayers.includes(player)) return false;
+  if (after.history.slice(before.history.length).some((h) => h.p !== player))
+    return false;
+  if (before.random !== after.random) return false;
+  if (JSON.stringify(before.bag) !== JSON.stringify(after.bag)) return false;
+  if (
+    !!before.puertoma !== !!after.puertoma ||
+    (after.puertoma &&
+      (JSON.stringify(before.puertoma?.deck) !==
+        JSON.stringify(after.puertoma?.deck) ||
+        JSON.stringify(before.puertoma?.discard) !==
+          JSON.stringify(after.puertoma?.discard) ||
+        before.puertoma?.lastCard !== after.puertoma?.lastCard ||
+        after.players.some(
+          (a, i) =>
+            before.players[i]?.puertoma?.reserved !== a.puertoma?.reserved ||
+            (a.puertoma?.abilities ?? []).some(
+              (ab) =>
+                ab.active &&
+                !(before.players[i]?.puertoma?.abilities ?? []).some(
+                  (old) =>
+                    old.level === ab.level && old.id === ab.id && old.active,
+                ),
+            ),
+        )))
+  )
+    return false;
+  if (
+    after.players.some((a, i) => {
+      const prevAchievements = before.players[i]?.achievements ?? [];
+      if (
+        (a.achievements ?? []).some(
+          (c) =>
+            c.completed &&
+            !prevAchievements.some((old) => old.id === c.id && old.completed),
+        )
+      )
+        return true;
+      const prevOffer = new Set(before.players[i]?.achievementOffer ?? []);
+      return (a.achievementOffer ?? []).some((id) => !prevOffer.has(id));
+    })
+  )
+    return false;
+  if (
+    (before.festivals?.length ?? 0) !== (after.festivals?.length ?? 0) ||
+    (after.festivals ?? []).some(
       (f) =>
         f.claimed !== undefined &&
         !(before.festivals ?? []).some(
-          (old) => old.id === f.id && old.claimed !== undefined,
+          (old) => old.id === f.id && old.claimed === f.claimed,
         ),
-    ) &&
-    (last.move.type === "assign"
-      ? currentPlayers(before).length === 1 && currentPlayer(before) === p
-      : currentPlayers(before).includes(p)) &&
-    JSON.stringify(before.bag) === JSON.stringify(s.bag) &&
-    JSON.stringify(before.random) === JSON.stringify(s.random)
-  );
+    )
+  )
+    return false;
+  return true;
 }
 export function move(state, m, p) {
   if (m?.type === "editProduction") {
@@ -1514,10 +1556,6 @@ export function move(state, m, p) {
     const edited = placementUndoState(state, p);
     assert(edited, "This placement can no longer be edited");
     return edited;
-  }
-  if (m?.type === "undo") {
-    assert(canUndo(state, p), "This move can no longer be undone");
-    return replay(state, logLength(state) - 1);
   }
   return resolveForcedActions(applyMove(state, m, p));
 }
@@ -2131,7 +2169,6 @@ export function currentPlayer(s) {
 }
 export function canMoveOutOfTurn(s, m, p) {
   return (
-    (m?.type === "undo" && canUndo(s, p)) ||
     (m?.type === "editPlacement" && canEditPlacement(s, p)) ||
     (m?.type === "editProduction" && canEditProduction(s, p)) ||
     (m?.type === "bohio" && legal(s, p).some((x) => sameMove(x, m)))

@@ -41,7 +41,9 @@ try {
       (s) => {
         window.host = puertorico.launch("#game");
         window.played = [];
+        window.undoRequests = 0;
         host.on("move", (m) => played.push(m));
+        host.on("undo", () => undoRequests++);
         host.emit("player", { index: 0 });
         host.emit("preferences", { locale: "fr" });
         host.emit("state", s);
@@ -1603,14 +1605,11 @@ try {
       type: "poachAll",
       placements: [],
     });
-    // Legacy engine undo remains compatible, but live hosted games expose
-    // only choice editing, even where a role selection could be undone.
-    const chosenRole = E.move(
-      E.init(3, [], {}, "browser-no-live-undo"),
-      { type: "role", id: "builder" },
-      0,
-    );
-    assert.equal(E.canUndo(chosenRole, 0), true);
+    // Hosted games do not expose legacy in-band undo buttons; only explicit
+    // host undo:available signals render .dock-host-undo.
+    const roleStart = E.init(3, [], {}, "browser-no-live-undo");
+    const chosenRole = E.move(roleStart, { type: "role", id: "builder" }, 0);
+    assert.equal(E.canUndoMove(roleStart, chosenRole, 0), false);
     await page.evaluate(
       (s) => {
         host.emit("player", { index: 0 });
@@ -1619,7 +1618,143 @@ try {
       E.stripSecret(chosenRole, 0),
     );
     assert.equal(await page.locator(".dock-undo").count(), 0);
+    assert.equal(await page.locator(".dock-host-undo").count(), 0);
     assert.equal(await page.locator('[data-local="undo"]').count(), 0);
+
+    // Host async handoff undo: renders on undo:available (with and without expiresAt),
+    // ticks countdown in-place, guards double-clicks, emits undo, and hides on expiry / false.
+    const handoffAfter = E.move(chosenRole, { type: "pass" }, 0);
+    assert.equal(E.canUndoMove(chosenRole, handoffAfter, 0), true);
+    await page.evaluate(
+      (s) => {
+        host.emit("player", { index: 0 });
+        host.emit("state", s);
+        host.emit("undo:available", true);
+      },
+      E.stripSecret(handoffAfter, 0),
+    );
+    assert.equal(await page.locator(".dock-undo").count(), 0);
+    const hostUndoBtn = page.locator(".action-dock .dock-host-undo");
+    assert.equal(await hostUndoBtn.count(), 1);
+    assert.equal(await hostUndoBtn.locator(".undo-countdown").count(), 0);
+    assert.equal(
+      await hostUndoBtn.getAttribute("data-move"),
+      null,
+      "host undo uses data-host-undo, not data-move",
+    );
+    assert.match(await hostUndoBtn.innerText(), /Annuler le coup/i);
+    await hostUndoBtn.click();
+    assert.equal(await page.evaluate(() => undoRequests), 1);
+    assert.equal(
+      await hostUndoBtn.isDisabled(),
+      true,
+      "double-clicks are prevented until next state or undo:available(false)",
+    );
+    await page.evaluate(() => host.emit("undo:available", false));
+    assert.equal(await hostUndoBtn.count(), 0);
+
+    // With expiresAt via postMessage: shows ticking countdown in-place and hides on expiry.
+    await page.evaluate(() => {
+      const expiresAt = Date.now() + 5000;
+      host.emit("undo:available", true);
+      window.postMessage(
+        { type: "undo:available", available: true, expiresAt },
+        "*",
+      );
+    });
+    const countdown = hostUndoBtn.locator(".undo-countdown");
+    await countdown.waitFor({ state: "visible" });
+    assert.equal(await countdown.count(), 1);
+    assert.equal(await countdown.getAttribute("aria-hidden"), "true");
+    const initialTick = await countdown.innerText();
+    assert.match(initialTick, /^[1-5]s$/);
+    await page.evaluate(() => {
+      document.querySelector(".dock-host-undo").__prSameUndoBtn = true;
+    });
+    await page.waitForFunction(
+      (prev) => {
+        const el = document.querySelector(".dock-host-undo .undo-countdown");
+        return el && parseInt(el.textContent, 10) < prev;
+      },
+      parseInt(initialTick, 10),
+      { timeout: 2500 },
+    );
+    assert.equal(
+      await page.evaluate(
+        () => document.querySelector(".dock-host-undo").__prSameUndoBtn,
+      ),
+      true,
+      "countdown updates in-place without rebuilding the button",
+    );
+    // Hides during replay and restores after replay if still active.
+    await page.evaluate(() => host.emit("replay:start"));
+    assert.equal(await hostUndoBtn.count(), 0);
+    await page.evaluate(() => host.emit("replay:end"));
+    assert.equal(await hostUndoBtn.count(), 1);
+    // Auto-hides once expiresAt passes.
+    await page.evaluate(() => {
+      window.postMessage(
+        {
+          type: "undo:available",
+          available: true,
+          expiresAt: Date.now() + 550,
+        },
+        "*",
+      );
+    });
+    await hostUndoBtn.waitFor({ state: "detached", timeout: 3000 });
+    assert.equal(await hostUndoBtn.count(), 0);
+
+    // Clicking with an active expiresAt emits undo once; new state re-enables/clears.
+    await page.evaluate(() => {
+      const expiresAt = Date.now() + 30_000;
+      window.postMessage(
+        { type: "undo:available", available: true, expiresAt },
+        "*",
+      );
+      host.emit("undo:available", true);
+    });
+    await countdown.waitFor({ state: "visible" });
+    const dockBox = await page.locator(".action-dock").boundingBox();
+    assert.ok(dockBox.height < 200, `dock stays compact at ${width}px`);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth + 1,
+      ),
+      false,
+      `host undo does not overflow ${width}px viewport`,
+    );
+    await hostUndoBtn.click();
+    assert.equal(await page.evaluate(() => undoRequests), 2);
+    assert.equal(await hostUndoBtn.isDisabled(), true);
+
+    // Hidden during role confirmation (e.g. Adventurer confirmation prompt).
+    const advState = E.init(4, [], {}, "browser-role-confirm-undo");
+    await page.evaluate(
+      (s) => {
+        host.emit("player", { index: 0 });
+        host.emit("state", s);
+        host.emit("undo:available", true);
+      },
+      E.stripSecret(advState, 0),
+    );
+    assert.equal(await hostUndoBtn.count(), 1);
+    await page.locator('[data-role-id="adventurer"]').click();
+    assert.equal(await page.locator(".action-dock [data-confirm-role]").count(), 1);
+    assert.equal(await hostUndoBtn.count(), 0);
+    await page.locator(".action-dock [data-cancel-role]").click();
+    assert.equal(await hostUndoBtn.count(), 1);
+
+    // Hidden when finished.
+    await page.evaluate(
+      (s) => {
+        host.emit("state", s);
+        host.emit("undo:available", true);
+      },
+      E.stripSecret(full, 0),
+    );
+    assert.equal(await hostUndoBtn.count(), 0);
+    await page.evaluate(() => host.emit("undo:available", false));
     let undoPlacement = E.init(3, [], {}, "browser-placement-undo");
     undoPlacement = E.move(undoPlacement, { type: "role", id: "recruiter" }, 0);
     undoPlacement = E.move(undoPlacement, { type: "recruitBonus" }, 0);

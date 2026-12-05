@@ -35,8 +35,10 @@ const produce = (s, p) =>
 test("early production can be edited without retracting another producer's choice", () => {
   const start = fixture();
   let s = produce(start, 1);
+  assert.equal(E.canUndoMove(start, s, 1), false);
+  const afterOne = s;
   s = produce(s, 0);
-  assert.equal(E.canUndo(s, 1), false);
+  assert.equal(E.canUndoMove(afterOne, s, 0), false);
   assert.equal(E.canEditProduction(s, 1), true);
   assert.equal(E.stripSecret(s, 1).canEditProduction, true);
   const frames = E.logSlice(s, { player: 1 }).frames;
@@ -63,10 +65,10 @@ test("early production can be edited without retracting another producer's choic
   }
 });
 test("early Craftsman bonus is editable and re-confirmation adds no time", () => {
-  let s = produce(fixture(), 2);
-  s = host.move(s, { type: "produceBonus", good: "corn" }, 2);
+  const afterProduce = produce(fixture(), 2);
+  let s = host.move(afterProduce, { type: "produceBonus", good: "corn" }, 2);
+  assert.equal(host.canUndoMove(afterProduce, s, 2), false);
   s = produce(s, 0);
-  assert.equal(E.canUndo(s, 2), false);
   assert.equal(E.canEditProduction(s, 2), true);
   const edited = host.move(s, { type: "editProduction" }, 2);
   assert.equal(host.isLiveUpdate(edited), true);

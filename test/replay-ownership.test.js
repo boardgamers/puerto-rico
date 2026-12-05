@@ -59,10 +59,11 @@ test("replay and log frames own their data and preserve live metadata at every b
   const initial = freeze(E.init(3, [], {}, "public-move-ownership"));
   const chosen = freeze(E.move(initial, { type: "role", id: "builder" }, 0));
   const after = E.move(chosen, { type: "pass" }, 0);
+  assert.equal(E.canUndoMove(chosen, after, 0), true);
+  const rewound = E.replay(after, { to: E.logLength(chosen) });
+  assert.deepEqual(rewound, chosen);
+  rewound.players[0].name = "Independent rewind";
+  assert.notEqual(chosen.players[0].name, rewound.players[0].name);
   after.history[0].move.id = "mutated";
   assert.equal(chosen.history[0].move.id, "builder");
-  const undone = E.move(chosen, { type: "undo" }, 0);
-  assert.deepEqual(E.currentPlayers(undone), E.currentPlayers(chosen));
-  undone.players[0].name = "Independent undo";
-  assert.notEqual(initial.players[0].name, undone.players[0].name);
 });

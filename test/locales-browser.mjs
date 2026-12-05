@@ -228,6 +228,28 @@ try {
       `${locale}: action dock fits screen`,
     );
     assert.ok(dock.height < 200, `${locale}: action dock stays compact`);
+    await page.evaluate(() => {
+      window.postMessage(
+        {
+          type: "undo:available",
+          available: true,
+          expiresAt: Date.now() + 47_000,
+        },
+        "*",
+      );
+      host.emit("undo:available", true);
+    });
+    await page
+      .locator(".action-dock .dock-host-undo .undo-countdown")
+      .waitFor({ state: "visible" });
+    assert.equal(await page.locator(".action-dock .dock-host-undo").count(), 1);
+    const undoDock = await page.locator(".action-dock").boundingBox();
+    assert.ok(
+      undoDock.height < 200,
+      `${locale}: action dock stays compact with host undo`,
+    );
+    await fits(`${locale}: action dock with host undo`);
+    await page.evaluate(() => host.emit("undo:available", false));
     assert.equal(await page.locator("[data-production-help]").count(), 0);
     await page.locator("[data-market]").first().click();
     await page.locator(".pr-modal [data-building]").first().click();
