@@ -62,10 +62,12 @@ engine-owned analysis marker is newly preserved by replay; ad hoc practice or
 cancellation flags are defensive direct-state guards, not persisted platform
 eligibility records. The platform must enforce those restrictions on replays too.
 
-BGS owns account eligibility, cancellations, practice metadata and bot/drop
-filtering not represented in engine state; no invented account-service lookup
-is made here. `dropPlayer` only marks a replacement bot. Multiplayer bot seats
-use normal human rules, not Puertoma rules.
+BGS owns account eligibility, cancellations, practice metadata and platform
+bot/drop filtering; no invented account-service lookup is made here.
+`dropPlayer` marks an engine-managed replacement and resolves its pending turns.
+Real multiplayer bot seats still use the platform's moveAI driver and normal
+human rules, not Puertoma rules. Analysis forks clear replacement markers so
+every seat remains manual.
 
 Outcomes compare all players' final total, then coins plus crates. Shared best
 results are draws, not outright-win badges. Hosted solo returns **only seat 0**,

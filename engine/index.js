@@ -1557,7 +1557,7 @@ export function move(state, m, p) {
     assert(edited, "This placement can no longer be edited");
     return edited;
   }
-  return resolveForcedActions(applyMove(state, m, p));
+  return resolveDroppedPlayers(resolveForcedActions(applyMove(state, m, p)));
 }
 export function playerSettings(s, p) {
   return {
@@ -1591,6 +1591,21 @@ function repeatedRolePass(s, t) {
     return null;
   const choices = legal(s, t.p);
   return choices.length === 1 && choices[0].type === "pass" ? choices[0] : null;
+}
+function resolveDroppedPlayers(state) {
+  let s = state;
+  for (let guard = 0; guard < 1000; guard++) {
+    if (s.finished || s.analysis || !s.tasks.length) return s;
+    const current = currentPlayers(s).filter((p) => s.players[p]?.dropped);
+    if (!current.length) return s;
+    // BGS does not schedule moveAI for dropped users. Resolve their decisions in
+    // the engine, but leave real platform bot seats to its one-move-at-a-time
+    // driver so clocks, logs and notifications run between those moves.
+    const p = current[0];
+    s = applyMove(s, chooseAI(s, p), p);
+    s = resolveForcedActions(s);
+  }
+  throw Error("Dropped player action loop");
 }
 export function resolveForcedActions(state) {
   let s = clone(state);
@@ -2309,6 +2324,7 @@ export function replay(s, options = {}) {
   r.players.forEach((p, i) => {
     p.name = s.players[i].name;
     p.bot = s.players[i].bot;
+    if (s.players[i].dropped === true) p.dropped = true;
     if (s.players[i].settings) p.settings = clone(s.players[i].settings);
   });
   if (s.analysis) r.analysis = true;
@@ -2345,7 +2361,8 @@ export function dropPlayer(s, p) {
   assert(integer(p) && !!s.players[p], "Invalid player");
   const n = clone(s);
   n.players[p].bot = true;
-  return n;
+  n.players[p].dropped = true;
+  return resolveDroppedPlayers(n);
 }
 export function round(s) {
   return s.round;
@@ -2358,6 +2375,7 @@ export function createAnalysis(s, { to = logLength(s) } = {}) {
   n.analysis = true;
   n.players.forEach((p) => {
     p.bot = false;
+    delete p.dropped;
     p.settings = { autoForcedActions: false };
   });
   return n;

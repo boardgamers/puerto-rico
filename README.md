@@ -46,7 +46,9 @@ The engine accepts the optional `costSwap`, `alternativeStart`, `tailorLimit`, `
 - BGS chat, full replay and postgame analysis; optional visible VP totals, server-only randomness and future draws.
 - Platform avatars, seat colors, supporter badges and distinct player symbols in colorblind mode. Theme changes preserve player identity.
 - Mobile Festival and production details start collapsed, with production totals still visible. Current actions stay in the bottom dock; dialogs, disabled controls and the journal support native touch scrolling.
-- Deterministic ordinary bots for local testing and BGS bot seats.
+- Deterministic ordinary bots for local testing and BGS bot seats. Dropped
+  multiplayer seats continue automatically inside the engine; real BGS bot
+  seats still advance one move at a time through the platform driver.
 
 ## Validation
 
