@@ -76,7 +76,7 @@ for id,body in art.items():
     (OUT/(key+'.svg')).write_text(svg+'\n')
     cairosvg.svg2png(bytestring=svg.encode(),write_to=str(OUT/(key+'.png')),output_width=256,output_height=256)
     manifest.append(dict(id=id,key=key,svg=key+'.svg',png=key+'.png',svgSha256=hashlib.sha256((svg+'\n').encode()).hexdigest(),pngSha256=hashlib.sha256((OUT/(key+'.png')).read_bytes()).hexdigest(),width=256,height=256,provenance='Original geometry in scripts/achievement-art.py; CC0-1.0'))
-(OUT/'manifest.json').write_text(json.dumps(dict(game='puerto-rico',revision=2,engineVersion='0.3.22',generatorSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),assets=manifest),indent=2)+'\n')
+(OUT/'manifest.json').write_text(json.dumps(dict(game='puerto-rico',revision=2,engineVersion='0.3.23',generatorSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),assets=manifest),indent=2)+'\n')
 for dark in [False,True]:
     bg='#182c30' if dark else '#fffaf0'; fg='#fff0ce' if dark else INK
     sheet=Image.new('RGB',(1080,4*245),bg); draw=ImageDraw.Draw(sheet)

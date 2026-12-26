@@ -29,22 +29,22 @@ final inventories.
 
 ## Curated manifest
 
-| ID | Requirement at a completed game |
-| --- | --- |
-| island-victory | Outright multiplayer win |
-| puertoma-normal | Outright hosted solo win on normal |
-| all-festival-objectives | Personally claim all active Festival objectives |
-| all-personal-achievements | Complete all owned personal cards |
-| festival-claim | Claim at least one Festival |
-| personal-achievement | Complete at least one owned card |
-| fifty-points | Final total at least 50 |
-| seventy-points | Final total at least 70 |
-| full-city | Exactly 12 built city spaces |
-| full-island | Exactly 12 countryside tiles |
-| expanded-city | At least two two-space buildings, occupancy not required |
-| five-crop-estates | Own an estate of each of the five crops |
-| twenty-coins | At least 20 coins remaining |
-| six-core-roles | Choose Planter, Recruiter, Builder, Craftsman, Trader, Captain |
+| ID                        | Requirement at a completed game                                |
+| ------------------------- | -------------------------------------------------------------- |
+| island-victory            | Outright multiplayer win                                       |
+| puertoma-normal           | Outright hosted solo win on normal                             |
+| all-festival-objectives   | Personally claim all active Festival objectives                |
+| all-personal-achievements | Complete all owned personal cards                              |
+| festival-claim            | Claim at least one Festival                                    |
+| personal-achievement      | Complete at least one owned card                               |
+| fifty-points              | Final total at least 50                                        |
+| seventy-points            | Final total at least 70                                        |
+| full-city                 | Exactly 12 built city spaces                                   |
+| full-island               | Exactly 12 countryside tiles                                   |
+| expanded-city             | At least two two-space buildings, occupancy not required       |
+| five-crop-estates         | Own an estate of each of the five crops                        |
+| twenty-coins              | At least 20 coins remaining                                    |
+| six-core-roles            | Choose Planter, Recruiter, Builder, Craftsman, Trader, Captain |
 
 All non-victory feats are independent of outcome. Roles are read from committed
 move history (not the bounded journal). City space sizes and crops come from the
@@ -54,20 +54,22 @@ catalog. Scores use `scoreBreakdown`, including personal-card/Puertoma bonuses.
 
 Require `finished === true`, no pending tasks, and a natural `points`, `workers`
 or `city` end reason. Triggering the end condition before the round finishes is
-not enough. Tutorials, analysis, and explicit practice/cancellation markers are
-excluded. `createAnalysis` now marks its fork, and `replay` preserves that marker.
-Live replay remains eligible; querying either hook never mutates state or RNG.
-Older unmarked analysis saves cannot be distinguished from real games. Only the
-engine-owned analysis marker is newly preserved by replay; ad hoc practice or
-cancellation flags are defensive direct-state guards, not persisted platform
-eligibility records. The platform must enforce those restrictions on replays too.
+not enough. Tutorials, analysis, practice, and cancellation are excluded.
+`createAnalysis` marks its fork, and `replay` preserves that marker. Cancellation
+is also stored in game data and restored at the terminal replay boundary; earlier
+replay frames remain uncancelled. Live replay of naturally completed games remains
+eligible; querying either hook never mutates state or RNG. Older unmarked analysis
+saves cannot be distinguished from real games, and ad hoc practice flags remain
+defensive direct-state guards rather than platform eligibility records.
 
-BGS owns account eligibility, cancellations, practice metadata and platform
-bot/drop filtering; no invented account-service lookup is made here.
-`dropPlayer` marks an engine-managed replacement and resolves its pending turns.
-Real multiplayer bot seats still use the platform's moveAI driver and normal
-human rules, not Puertoma rules. Analysis forks clear replacement markers so
-every seat remains manual.
+BGS owns account eligibility, practice metadata and platform bot/drop filtering;
+no invented account-service lookup is made here. A human `dropPlayer` during setup
+or round 1 marks the state cancelled and ended, while later drops mark an
+engine-managed replacement and resolve its pending turns. Cancelled games return
+no achievements and reject analysis creation. Real multiplayer bot seats still
+use the platform's moveAI driver and normal human rules, not Puertoma rules.
+Analysis forks of eligible games clear replacement markers so every seat remains
+manual.
 
 Outcomes compare all players' final total, then coins plus crates. Shared best
 results are draws, not outright-win badges. Hosted solo returns **only seat 0**,

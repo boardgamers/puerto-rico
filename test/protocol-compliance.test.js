@@ -91,6 +91,7 @@ test("historical views keep private state out of player and spectator payloads",
 test("analysis forks disable live automation and undo does not retain abandoned branches", () => {
   let s = E.init(3, [], {}, "analysis-branch");
   s = E.setPlayerSettings(s, 0, { autoForcedActions: true });
+  while (E.round(s) === 1) s = E.moveAI(s);
   s = E.dropPlayer(s, 1);
   for (let i = 0; i < 8; i++) s = E.move(s, passiveMove(s), E.currentPlayer(s));
   const before = structuredClone(s);

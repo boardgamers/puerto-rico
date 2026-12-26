@@ -1023,7 +1023,7 @@ function playerTask(s, p) {
   );
 }
 export function currentPlayers(s) {
-  if (s.finished) return [];
+  if (ended(s)) return [];
   const placements = (!s.placementOrdered && placementTasks(s)) || [];
   const concurrent = placements.length
     ? placements
@@ -1033,7 +1033,7 @@ export function currentPlayers(s) {
     : [s.tasks[0]?.p].filter(Number.isInteger);
 }
 export function legal(s, p = currentPlayer(s)) {
-  if (s.finished || !s.tasks.length || !s.players[p]) return [];
+  if (ended(s) || !s.tasks.length || !s.players[p]) return [];
   const t = playerTask(s, p),
     a = s.players[p],
     moves =
@@ -1653,7 +1653,7 @@ function applyMove(state, m, p, historical = false) {
   assert(JSON.stringify(m).length <= 8192, "Move payload is too large");
   assert(integer(p) && !!state.players[p], "Invalid player");
   assert(
-    !state.finished &&
+    !ended(state) &&
       (currentPlayers(state).includes(p) || canMoveOutOfTurn(state, m, p)),
     "It is not your turn",
   );
@@ -2180,7 +2180,7 @@ function applyMove(state, m, p, historical = false) {
   return s;
 }
 export function currentPlayer(s) {
-  return s.finished ? undefined : s.tasks[0]?.p;
+  return ended(s) ? undefined : s.tasks[0]?.p;
 }
 export function canMoveOutOfTurn(s, m, p) {
   return (
@@ -2190,7 +2190,10 @@ export function canMoveOutOfTurn(s, m, p) {
   );
 }
 export function ended(s) {
-  return s.finished;
+  return s.finished === true || cancelled(s);
+}
+export function cancelled(s) {
+  return s.cancelled === true;
 }
 export function scoreBreakdown(s, p) {
   const a = s.players[p],
@@ -2318,16 +2321,24 @@ export function replay(s, options = {}) {
     typeof options === "number" ? options : (options.to ?? logLength(s));
   assert(integer(to) && to >= 1 && to <= logLength(s));
   const c = s.config;
+  const cancellationBoundary = cancelled(s) && to === logLength(s);
   let r = init(c.n, c.expansions, c.options, c.seed);
   for (const h of s.history.slice(0, to - 1))
     r = applyMove(r, h.move, h.p, true);
   r.players.forEach((p, i) => {
     p.name = s.players[i].name;
     p.bot = s.players[i].bot;
-    if (s.players[i].dropped === true) p.dropped = true;
+    if (
+      s.players[i].dropped === true &&
+      (!cancelled(s) || cancellationBoundary)
+    )
+      p.dropped = true;
     if (s.players[i].settings) p.settings = clone(s.players[i].settings);
   });
   if (s.analysis) r.analysis = true;
+  // Drops are platform metadata rather than moves. Restore cancellation only at
+  // the saved terminal boundary; earlier replay frames remain playable history.
+  if (cancellationBoundary) markCancelled(r);
   return r;
 }
 export function logSlice(
@@ -2344,7 +2355,14 @@ export function logSlice(
   }
   let position = replay(s, start + 1);
   for (let i = start; i <= Math.min(end, logLength(s) - 1); i++) {
-    frames.push(stripSecretForViewer(position, player, i === logLength(s) - 1));
+    const current = i === logLength(s) - 1;
+    if (cancelled(s) && current) {
+      position = markCancelled(position);
+      position.players.forEach((p, seat) => {
+        if (s.players[seat].dropped === true) p.dropped = true;
+      });
+    }
+    frames.push(stripSecretForViewer(position, player, current));
     const h = s.history[i];
     if (h && i < end) position = applyMove(position, h.move, h.p, true);
   }
@@ -2357,20 +2375,30 @@ export function setPlayerMetaData(s, p, data) {
     n.players[p].name = data.name.slice(0, 80);
   return n;
 }
+function markCancelled(s) {
+  s.cancelled = true;
+  s.finished = true;
+  s.endReason = "cancelled";
+  s.tasks = [];
+  return s;
+}
 export function dropPlayer(s, p) {
   assert(integer(p) && !!s.players[p], "Invalid player");
+  if (ended(s)) return s;
   const n = clone(s);
-  n.players[p].bot = true;
   n.players[p].dropped = true;
+  if (round(n) <= 1 && !n.players[p].bot) return markCancelled(n);
+  n.players[p].bot = true;
   return resolveDroppedPlayers(n);
 }
 export function round(s) {
   return s.round;
 }
 export function canLaunchAnalysisMode(s) {
-  return s.finished;
+  return s.finished && !cancelled(s);
 }
 export function createAnalysis(s, { to = logLength(s) } = {}) {
+  assert(!cancelled(s), "Analysis is unavailable for cancelled games");
   const n = replay(s, to);
   n.analysis = true;
   n.players.forEach((p) => {

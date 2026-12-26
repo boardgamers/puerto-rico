@@ -1,8 +1,8 @@
 {
   "game": "puerto-rico",
   "revision": 2,
-  "engineVersion": "0.3.22",
-  "generatorSha256": "00825098415bf78347af4138c2db55ae8ebc4c5063feaf45e32206b60dc39139",
+  "engineVersion": "0.3.23",
+  "generatorSha256": "4b528a8d1a5e11e3ff7fcd80e2ef102bf6b0eb72b54e7cf53738db039c84bb10",
   "assets": [
     {
       "id": "island-victory",

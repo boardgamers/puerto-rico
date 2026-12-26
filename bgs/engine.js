@@ -101,6 +101,9 @@ export function dropPlayer(s, p) {
   checkSeat(s, p);
   return game.dropPlayer(s, p);
 }
+export function cancelled(s) {
+  return game.cancelled(s);
+}
 export function setPlayerSettings(s, p, settings) {
   checkSeat(s, p);
   return game.setPlayerSettings(s, p, settings);

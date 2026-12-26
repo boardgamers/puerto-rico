@@ -46,9 +46,10 @@ The engine accepts the optional `costSwap`, `alternativeStart`, `tailorLimit`, `
 - BGS chat, full replay and postgame analysis; optional visible VP totals, server-only randomness and future draws.
 - Platform avatars, seat colors, supporter badges and distinct player symbols in colorblind mode. Theme changes preserve player identity.
 - Mobile Festival and production details start collapsed, with production totals still visible. Current actions stay in the bottom dock; dialogs, disabled controls and the journal support native touch scrolling.
-- Deterministic ordinary bots for local testing and BGS bot seats. Dropped
-  multiplayer seats continue automatically inside the engine; real BGS bot
-  seats still advance one move at a time through the platform driver.
+- Deterministic ordinary bots for local testing and BGS bot seats. A human drop
+  during setup or round 1 cancels the game; later dropped multiplayer seats
+  continue automatically inside the engine. Real BGS bot seats still advance
+  one move at a time through the platform driver.
 
 ## Validation
 
@@ -75,7 +76,7 @@ Enable “Show everyone’s VP” at game creation to reveal accumulated VP toke
 
 ## Replay, journal and platform compatibility
 
-The journal retains the latest 200 events. Older score contributions are accumulated by player and source, so the score breakdown remains accurate. The accepted move history remains complete for every replay boundary and analysis branch; unlike the journal, its storage grows with the number of moves. Undo restores its previous branch instead of appending undo events; regression tests repeatedly undo and replay the same action to check that abandoned branches do not accumulate. BGS live log slices return lightweight indexed notifications without replaying or cloning game state; the viewer refreshes the authoritative seat-filtered state. Explicit bounded history requests reconstruct replay frames. Historical frames skip edit-eligibility checks, and viewer states no longer calculate generic undo availability. Live play exposes only eligible choice edits; local snapshot and host undo APIs remain separate. Replay frames are private to the requesting seat, and postgame analysis disables forced-move automation so each branch can be explored explicitly. Analysis is unavailable during live games to protect hidden objectives and future draws.
+The journal retains the latest 200 events. Older score contributions are accumulated by player and source, so the score breakdown remains accurate. The accepted move history remains complete for every replay boundary and analysis branch; unlike the journal, its storage grows with the number of moves. Undo restores its previous branch instead of appending undo events; regression tests repeatedly undo and replay the same action to check that abandoned branches do not accumulate. BGS live log slices return lightweight indexed notifications without replaying or cloning game state; the viewer refreshes the authoritative seat-filtered state. Explicit bounded history requests reconstruct replay frames. Historical frames skip edit-eligibility checks, and viewer states no longer calculate generic undo availability. Live play exposes only eligible choice edits; local snapshot and host undo APIs remain separate. Replay frames are private to the requesting seat, and postgame analysis disables forced-move automation so each branch can be explored explicitly. Analysis is unavailable during live games and cancelled games to protect hidden objectives and future draws.
 
 Chat opens from the button next to the journal. On a host/SDK exposing `openChat` and advertising `platformChat`, it opens the native BGS chat. Protocol 0.9 hosts retain the functional SDK chat dialog. Native chat requires the corresponding platform PR and a protocol package upgrade; no unsupported messages are sent to older hosts.
 
